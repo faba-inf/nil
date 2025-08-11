@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <title>Group Messenger (PWA)</title>
+  <meta name="theme-color" content="#2b6cb0"/>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;margin:0;height:100vh;display:flex;flex-direction:column}
+    header{background:#2b6cb0;color:#fff;padding:12px 16px;font-size:18px}
+    #chat{flex:1;overflow:auto;padding:12px;background:#f7fafc}
+    .msg{margin-bottom:10px;max-width:85%;padding:8px 10px;border-radius:10px;box-shadow:0 1px 0 rgba(0,0,0,0.04)}
+    .me{background:#bee3f8;margin-left:auto}
+    .other{background:#fff}
+    .meta{font-size:12px;color:#555;margin-bottom:4px}
+    footer{display:flex;padding:10px;border-top:1px solid #e2e8f0}
+    input[type="text"]{flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-right:8px}
+    button{padding:10px 12px;border-radius:8px;border:none;background:#2b6cb0;color:#fff}
+    #nameOverlay{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center}
+    #nameBox{background:#fff;padding:20px;border-radius:10px;width:90%;max-width:360px}
+    label{display:block;margin-bottom:6px}
+    small{color:#666}
+  </style>
+</head>
+<body>
+
+<header>Group Messenger</header>
+
+<div id="chat" aria-live="polite"></div>
+
+<footer>
+  <input id="msgInput" type="text" placeholder="Type a message..." autocomplete="off" />
+  <button id="sendBtn">Send</button>
+</footer>
+
+<!-- Simple name overlay -->
+<div id="nameOverlay">
+  <div id="nameBox">
+    <label for="name">Your display name</label>
+    <input id="name" type="text" placeholder="e.g. Alice" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:6px" />
+    <div style="margin-top:12px;text-align:right">
+      <button id="saveName">Join chat</button>
+    </div>
+    <p style="margin-top:10px"><small>Note: this demo uses Firebase Realtime Database. For production secure your rules.</small></p>
+  </div>
+</div>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+/* ====== 1) Put your Firebase config here ======
+   Create a Firebase project -> Add web app -> copy the config object
+   Example:
+const firebaseConfig = {
+  apiKey: "AIza....",
+  authDomain: "your-project.firebaseapp.com",
+  databaseURL: "https://your-project-default-rtdb.firebaseio.com",
+  projectId: "your-project",
+  storageBucket: "your-project.appspot.com",
+  messagingSenderId: "123456789",
+  appId: "1:123:web:abc"
+};
+=============================================== */
+  const firebaseConfig = {
+  apiKey: "",
+  authDomain: "blue-55d23.firebaseapp.com",
+  projectId: "blue-55d23",
+  storageBucket: "blue-55d23.firebasestorage.app",
+  messagingSenderId: "283016766693",
+  appId: "1:283016766693:web:50ac2697ab991d4613a00c",
+  measurementId: "G-838BCDPVZZ"
+};
+
+/* ============================================= */
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const chatEl = document.getElementById('chat');
+const input = document.getElementById('msgInput');
+const sendBtn = document.getElementById('sendBtn');
+const nameOverlay = document.getElementById('nameOverlay');
+const nameInput = document.getElementById('name');
+const saveName = document.getElementById('saveName');
+
+let displayName = localStorage.getItem('gm_displayName') || '';
+
+function formatTime(ts){
+  const d = new Date(ts);
+  return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+}
+
+function addMessageToUI(msgObj, myId){
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + (msgObj.senderId === myId ? 'me' : 'other');
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = `${msgObj.name} • ${formatTime(msgObj.ts)}`;
+  const text = document.createElement('div');
+  text.textContent = msgObj.text;
+  wrap.appendChild(meta);
+  wrap.appendChild(text);
+  chatEl.appendChild(wrap);
+  // keep scroll near bottom
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function setupListener(){
+  // Listen for new messages under /messages
+  const messagesRef = db.ref('messages');
+  messagesRef.limitToLast(200).on('child_added', snapshot => {
+    const data = snapshot.val();
+    if (!data) return;
+    addMessageToUI(data, localStorage.getItem('gm_myId'));
+  });
+}
+
+function sendMessage(text){
+  text = text.trim();
+  if (!text) return;
+  const messagesRef = db.ref('messages');
+  const msg = {
+    name: displayName,
+    senderId: localStorage.getItem('gm_myId'),
+    text: text,
+    ts: Date.now()
+  };
+  messagesRef.push(msg).catch(err => console.error('push err', err));
+  input.value = '';
+}
+
+function ensureId(){
+  let id = localStorage.getItem('gm_myId');
+  if (!id){
+    id = 'u_' + Math.random().toString(36).slice(2,10);
+    localStorage.setItem('gm_myId', id);
+  }
+  return id;
+}
+
+/* ----- event handlers ----- */
+saveName.addEventListener('click', () => {
+  const v = nameInput.value.trim();
+  if (!v) return alert('Enter a display name');
+  displayName = v;
+  localStorage.setItem('gm_displayName', displayName);
+  nameOverlay.style.display = 'none';
+  ensureId();
+  setupListener();
+});
+
+sendBtn.addEventListener('click', () => sendMessage(input.value));
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(input.value); });
+
+/* Initialize UI state */
+if (displayName){
+  nameOverlay.style.display = 'none';
+  nameInput.value = displayName;
+  ensureId();
+  setupListener();
+} else {
+  nameOverlay.style.display = 'flex';
+}
+</script>
+
+</body>
+</html>
